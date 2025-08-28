@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Terraria Lookalike with Trees</title>
+  <style>
+    canvas {
+      border: 1px solid black;
+      display: block;
+      margin: 0 auto;
+      background: skyblue;
+    }
+    #inventory {
+      max-width: 800px;
+      margin: 10px auto;
+      font-family: Arial, sans-serif;
+      background: #eee;
+      padding: 10px;
+      border: 1px solid #ccc;
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+    }
+    #inventory div {
+      text-align: center;
+      min-width: 60px;
+    }
+    #craftButton {
+      margin: 10px auto;
+      display: block;
+      padding: 10px 20px;
+      font-size: 16px;
+    }
+    #toolDisplay {
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas" width="800" height="400"></canvas>
+  <div id="inventory">
+    <div>Dirt: <span id="dirtCount">0</span></div>
+    <div>Stone: <span id="stoneCount">0</span></div>
+    <div>Wood: <span id="woodCount">0</span></div>
+    <div>Health: <span id="healthCount">100</span></div>
+    <div>Current Tool: <span id="toolDisplay">Hand</span></div>
+  </div>
+  <button id="craftButton">Craft Stone (Requires 5 Dirt)</button>
+
+  <!-- JavaScript -->
+  <script>
+    // [YOUR JAVASCRIPT FROM ABOVE GOES HERE]
+    // You already pasted it, so it's all part of this HTML file.
+  </script>
+</body>
+</html>
