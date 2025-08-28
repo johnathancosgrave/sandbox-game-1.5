@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Terraria Lookalike with Trees</title>
+<style>
+  canvas {
+    border: 1px solid black;
+    display: block;
+    margin: 0 auto;
+    background: skyblue;
+  }
+  #inventory {
+    max-width: 800px;
+    margin: 10px auto;
+    font-family: Arial, sans-serif;
+    background: #eee;
+    padding: 10px;
+    border: 1px solid #ccc;
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+  }
+  #inventory div {
+    text-align: center;
+    min-width: 60px;
+  }
+  #craftButton {
+    margin: 10px auto;
+    display: block;
+    padding: 10px 20px;
+    font-size: 16px;
+  }
+  #toolDisplay {
+    font-weight: bold;
+  }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas" width="800" height="400"></canvas>
+<div id="inventory">
+  <div>Dirt: <span id="dirtCount">0</span></div>
+  <div>Stone: <span id="stoneCount">0</span></div>
+  <div>Wood: <span id="woodCount">0</span></div>
+  <div>Health: <span id="healthCount">100</span></div>
+  <div>Current Tool: <span id="toolDisplay">Hand</span></div>
+</div>
+<button id="craftButton">Craft Stone (Requires 5 Dirt)</button>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const TILE_SIZE = 20;
+const TILES_X = canvas.width / TILE_SIZE;
+const TILES_Y = canvas.height / TILE_SIZE;
+
+const BLOCK_TYPES = {
+  AIR: 0,
+  DIRT: 1,
+  GRASS: 2,
+  STONE: 3,
+  WOOD: 4,
+  LEAVES: 5,
+};
+
+const colors = {
+  [BLOCK_TYPES.AIR]: 'skyblue',
+  [BLOCK_TYPES.DIRT]: '#654321',
+  [BLOCK_TYPES.GRASS]: '#00FF00',
+  [BLOCK_TYPES.STONE]: '#888888',
+  [BLOCK_TYPES.WOOD]: '#8B5A2B',
+  [BLOCK_TYPES.LEAVES]: '#228B22',
+};
+
+// Tools definition
+const TOOLS = {
+  HAND: { name: 'Hand', canBreak: [BLOCK_TYPES.DIRT, BLOCK_TYPES.STONE, BLOCK_TYPES.WOOD, BLOCK_TYPES.LEAVES] },
+  PICKAXE: { name: 'Pickaxe', canBreak: [BLOCK_TYPES.STONE, BLOCK_TYPES.DIRT] },
+  AXE: { name: 'Axe', canBreak: [BLOCK_TYPES.WOOD, BLOCK_TYPES.LEAVES] },
+};
+
+// Current tool starts as hand
+let currentTool = TOOLS.HAND;
+
+// Update tool display
+function updateToolDisplay() {
+  document.getElementById('toolDisplay').textContent = currentTool.name;
+}
+
+// Simple world array
+let world = [];
+
+// Generate simple terrain + trees
+function generateWorld() {
+  for (let y = 0; y < TILES_Y; y++) {
+    world[y] = [];
+    for (let x = 0; x < TILES_X; x++) {
+      if (y > TILES_Y / 2) world[y][x] = BLOCK_TYPES.DIRT;
+      else world[y][x] = BLOCK_TYPES.AIR;
+    }
+  }
+  // Add grass layer on top of dirt
+  for (let x = 0; x < TILES_X; x++) {
+    world[Math.floor(TILES_Y / 2)][x] = BLOCK_TYPES.GRASS;
+  }
+
+  // Add trees randomly on grass
+  const grassY = Math.floor(TILES_Y / 2);
+  for (let x = 2; x < TILES_X - 2; x++) {
+    if (Math.random() < 0.07) { // 7% chance to spawn tree
+      // Tree trunk height
+      const trunkHeight = 4 + Math.floor(Math.random() * 2);
+      // Place trunk
+      for (let h = 1; h <= trunkHeight; h++) {
+        if (grassY - h >= 0) {
+          world[grassY - h][x] = BLOCK_TYPES.WOOD;
+        }
+      }
+      // Place leaves (3x3 block canopy)
+      const canopyY = grassY - trunkHeight - 1;
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const lx = x + dx;
+          const ly = canopyY + dy;
+          if (lx >= 0 && lx < TILES_X && ly >= 0 && ly < TILES_Y) {
+            if (world[ly][lx] === BLOCK_TYPES.AIR) {
+              world[ly][lx] = BLOCK_TYPES.LEAVES;
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+generateWorld();
+
+// Inventory object
+const inventory = {
+  dirt: 0,
+  stone: 0,
+  wood: 0,
+  health: 100,
+};
+
+// Update inventory display
+function updateInventoryDisplay() {
+  document.getElementById('dirtCount').textContent = inventory.dirt;
+  document.getElementById('stoneCount').textContent = inventory.stone;
+  document.getElementById('woodCount').textContent = inventory.wood;
+  document.getElementById('healthCount').textContent = inventory.health;
+}
+
+// Player object
+const player = {
+  x: Math.floor(TILES_X / 2),
+  y: Math.floor(TILES_Y / 2) - 1,
+  width: TILE_SIZE,
+  height: TILE_SIZE,
+  color: 'red',
+  velocityX: 0,
+  velocityY: 0,
+  speed: 0.1,
+  jumping: false,
+  gravity: 0.01,
+  health: 100,
+};
+
+const keys = {};
+
+// Handle inputs
+document.addEventListener('keydown', (e) => {
+  keys[e.key] = true;
+
+  // Tool switching
+  if (e.key === '1') {
+    currentTool = TOOLS.HAND;
+    updateToolDisplay();
+  } else if (e.key === '2') {
+    currentTool = TOOLS.PICKAXE;
+    updateToolDisplay();
+  } else if (e.key === '3') {
+    currentTool = TOOLS.AXE;
+    updateToolDisplay();
+  }
+});
+document.addEventListener('keyup', (e) => {
+  keys[e.key] = false;
+});
+
+// Check if a tile is solid
+function isSolid(x, y) {
+  if (x < 0 || x >= TILES_X || y < 0 || y >= TILES_Y) return true;
+  return world[y][x] !== BLOCK_TYPES.AIR;
+}
+
+// Enemy object
+const enemy = {
+  x: 10,
+  y: Math.floor(TILES_Y / 2) - 1,
+  width: TILE_SIZE,
+  height: TILE_SIZE,
+  color: 'purple',
+  direction: 1,
+  speed: 0.05,
+  health: 20,
+};
+
+// Enemy movement logic
+function moveEnemy() {
+  let newX = enemy.x + enemy.direction * enemy.speed;
+  if (newX < 0 || newX >= TILES_X || isSolid(Math.floor(newX), Math.floor(enemy.y))) {
+    enemy.direction *= -1;
+  } else {
+    enemy.x = newX;
+  }
+}
+
+// Collision check between player and enemy
+function checkEnemyCollision() {
+  if (
+    Math.floor(player.x) === Math.floor(enemy.x) &&
+    Math.floor(player.y) === Math.floor(enemy.y)
+  ) {
+    // Damage player
+    inventory.health -= 0.3;
+    if (inventory.health < 0) inventory.health = 0;
+    updateInventoryDisplay();
+  }
+}
+
+// Mouse interaction for block breaking/placing
+canvas.addEventListener('mousedown', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mouseX = e.clientX - rect.left;
+  const mouseY = e.clientY - rect.top;
+  const tileX = Math.floor(mouseX / TILE_SIZE);
+  const tileY = Math.floor(mouseY / TILE_SIZE);
+
+  if (e.button === 0) {
+    // Left click - break block if not air
+    if (
+      world[tileY] &&
+      world[tileY][tileX] &&
+      world[tileY][tileX] !== BLOCK_TYPES.AIR &&
+      world[tileY][tileX] !== BLOCK_TYPES.GRASS
+    ) {
+      const blockType = world[tileY][tileX];
+      if (currentTool.canBreak.includes(blockType)) {
+        // Break block and add to inventory
+        if (blockType === BLOCK_TYPES.DIRT) inventory.dirt++;
+        else if (blockType === BLOCK_TYPES.STONE) inventory.stone++;
+        else if (blockType === BLOCK_TYPES.WOOD) inventory.wood++;
+        else if (blockType === BLOCK_TYPES.LEAVES) inventory.wood++;
+        world[tileY][tileX] = BLOCK_TYPES.AIR;
+        updateInventoryDisplay();
+      } else {
+        alert('This tool cannot break that block.');
+      }
+    }
+  } else if (e.button === 2) {
+    // Right click - place block if air and have blocks in inventory
+    if (world[tileY] && world[tileY][tileX] === BLOCK_TYPES.AIR) {
+      if (inventory.stone > 0) {
+        world[tileY][tileX] = BLOCK_TYPES.STONE;
+        inventory.stone--;
+        updateInventoryDisplay();
+      } else if (inventory.wood > 0) {
+        world[tileY][tileX] = BLOCK_TYPES.WOOD;
+        inventory.wood--;
+        updateInventoryDisplay();
+      } else if (inventory.dirt > 0) {
+        world[tileY][tileX] = BLOCK_TYPES.DIRT;
+        inventory.dirt--;
+        updateInventoryDisplay();
+      }
+    }
+  }
+});
+
+// Prevent context menu on right click
+canvas.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+});
+
+// Crafting stone block from dirt
+document.getElementById('craftButton').addEventListener('click', () => {
+  if (inventory.dirt >= 5) {
+    inventory.dirt -= 5;
+    inventory.stone++;
+    updateInventoryDisplay();
+    alert('Crafted 1 Stone Block!');
+  } else {
+    alert('Not enough dirt to craft stone. Collect 5 dirt blocks.');
+  }
+});
+
+// Game loop
+function gameLoop() {
+  // Player movement
+  if (keys['ArrowLeft']) player.velocityX = -player.speed;
+  else if (keys['ArrowRight']) player.velocityX = player.speed;
+  else player.velocityX = 0;
+
+  // Jumping
+  if (keys['ArrowUp'] && !player.jumping) {
+    player.velocityY = -0.3;
+    player.jumping = true;
+  }
+
+  // Apply gravity
+  player.velocityY += player.gravity;
+
+  // Calculate new position
+  let newX = player.x + player.velocityX;
+  let newY = player.y + player.velocityY;
+
+  // Collision detection X axis
+  if (!isSolid(Math.floor(newX), Math.floor(player.y))) {
+    player.x = newX;
+  } else {
+    player.velocityX = 0;
+  }
+
+  // Collision detection Y axis
+  if (!isSolid(Math.floor(player.x), Math.floor(newY))) {
+    player.y = newY;
+    player.jumping = true;
+  } else {
+    player.velocityY = 0;
+    player.jumping = false;
+    player.y = Math.floor(newY);
+  }
+
+  // Move enemy
+  moveEnemy();
+
+  // Check enemy collision with player
+  checkEnemyCollision();
+
+  // Clear screen
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Draw world
+  for (let y = 0; y < TILES_Y; y++) {
+    for (let x = 0; x < TILES_X; x++) {
+      ctx.fillStyle = colors[world[y][x]];
+      ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+    }
+  }
+
+  // Draw player
+  ctx.fillStyle = player.color;
+  ctx.fillRect(player.x * TILE_SIZE, player.y * TILE_SIZE, player.width, player.height);
+
+  // Draw enemy
+  ctx.fillStyle = enemy.color;
+  ctx.fillRect(enemy.x * TILE_SIZE, enemy.y * TILE_SIZE, enemy.width, enemy.height);
+
+  requestAnimationFrame(gameLoop);
+}
+
+updateInventoryDisplay();
+updateToolDisplay();
+gameLoop();
+</script>
+</body>
+</html>
